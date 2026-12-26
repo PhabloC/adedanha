@@ -57,12 +57,16 @@ export async function createGameServer(options: GameServerOptions = {}) {
     transports: options.requireRedis ? ['websocket'] : ['polling', 'websocket'],
   })
 
-  const redis = await getRedis()
-  if (redis) {
-    const publisher = redis.duplicate()
-    const subscriber = redis.duplicate()
-    await Promise.all([publisher.connect(), subscriber.connect()])
-    io.adapter(createAdapter(publisher, subscriber))
+  try {
+    const redis = await getRedis()
+    if (redis) {
+      const publisher = redis.duplicate()
+      const subscriber = redis.duplicate()
+      await Promise.all([publisher.connect(), subscriber.connect()])
+      io.adapter(createAdapter(publisher, subscriber))
+    }
+  } catch (error) {
+    console.error('Não conectou no Redis', error)
   }
 
   async function emitRoom(code: string) {
@@ -134,6 +138,15 @@ export async function createGameServer(options: GameServerOptions = {}) {
   io.use((_socket, next) => {
     if (options.requireRedis && !usesRedis()) {
       next(new Error('O jogo ainda não está ligado ao armazenamento das salas.'))
+      return
+    }
+    if (options.requireRedis) {
+      void getRedis()
+        .then((redis) => {
+          if (!redis) next(new Error('O jogo ainda não está ligado ao armazenamento das salas.'))
+          else next()
+        })
+        .catch(() => next(new Error('Não conectou no armazenamento das salas.')))
       return
     }
     next()

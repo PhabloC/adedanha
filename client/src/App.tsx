@@ -61,13 +61,18 @@ export default function App() {
     }
     const onConnect = () => {
       setError((current) =>
-        current === 'Não conectou no servidor. Tente de novo em instantes.' ? '' : current,
+        current === 'Não conectou no servidor. Tente de novo em instantes.' ||
+        current === 'O jogo ainda não está ligado ao armazenamento das salas.' ||
+        current === 'Não conectou no armazenamento das salas.'
+          ? ''
+          : current,
       )
       const session = readSession()
       if (session) socket.emit('room:rejoin', session)
     }
-    const onConnectError = () => {
-      setError('Não conectou no servidor. Tente de novo em instantes.')
+    const onConnectError = (error: Error) => {
+      const message = error.message?.trim()
+      setError(message && message !== 'websocket error' ? message : 'Não conectou no servidor. Tente de novo em instantes.')
     }
 
     socket.on('room:state', onState)

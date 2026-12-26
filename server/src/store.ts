@@ -13,8 +13,13 @@ const memoryLocks = new Map<string, Promise<void>>()
 let redisClient: RedisClientType | null = null
 let redisReady: Promise<RedisClientType | null> | null = null
 
+function tcpRedisUrl(value: string | undefined) {
+  if (!value) return ''
+  return /^(redis|rediss):\/\//.test(value) ? value : ''
+}
+
 export function redisUrl() {
-  return process.env.REDIS_URL || process.env.KV_URL || process.env.UPSTASH_REDIS_URL || ''
+  return tcpRedisUrl(process.env.REDIS_URL) || tcpRedisUrl(process.env.KV_URL) || tcpRedisUrl(process.env.UPSTASH_REDIS_URL)
 }
 
 export function usesRedis() {

@@ -6,7 +6,7 @@ export const serverConfigured = true
 
 export const socket = io({
   autoConnect: true,
-  path: onVercel ? '/api/socket-io/socket.io' : '/socket.io',
+  path: onVercel ? '/api/socket-io' : '/socket.io',
   transports: onVercel ? ['websocket'] : ['polling', 'websocket'],
 })
 
