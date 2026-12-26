@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { startsWithRoundLetter } from '@shared/letter'
 import { SUGGESTED_COLUMNS, type PublicRoom, type ScoreValue } from '@shared/types'
-import { SESSION_KEY, socket, type Session } from './socket'
+import { SESSION_KEY, serverConfigured, socket, type Session } from './socket'
 
 function readSession(): Session | null {
   try {
@@ -25,7 +25,9 @@ export default function App() {
   const [name, setName] = useState('')
   const [code, setCode] = useState('')
   const [room, setRoom] = useState<PublicRoom | null>(null)
-  const [error, setError] = useState('')
+  const [error, setError] = useState(
+    serverConfigured ? '' : 'O servidor do jogo ainda não foi configurado.',
+  )
   const [draftColumns, setDraftColumns] = useState<string[]>(['Nome', 'Cidade', 'Animal', 'Objeto'])
   const [customColumn, setCustomColumn] = useState('')
   const [rounds, setRounds] = useState(5)
@@ -60,8 +62,14 @@ export default function App() {
       }
     }
     const onConnect = () => {
+      setError((current) =>
+        current === 'Não conectou no servidor. Tente de novo em instantes.' ? '' : current,
+      )
       const session = readSession()
       if (session) socket.emit('room:rejoin', session)
+    }
+    const onConnectError = () => {
+      setError('Não conectou no servidor. Tente de novo em instantes.')
     }
 
     socket.on('room:state', onState)
@@ -69,6 +77,7 @@ export default function App() {
     socket.on('room:left', onLeft)
     socket.on('room:error', onError)
     socket.on('connect', onConnect)
+    socket.on('connect_error', onConnectError)
     if (socket.connected) onConnect()
 
     return () => {
@@ -77,6 +86,7 @@ export default function App() {
       socket.off('room:left', onLeft)
       socket.off('room:error', onError)
       socket.off('connect', onConnect)
+      socket.off('connect_error', onConnectError)
     }
   }, [])
 
@@ -174,7 +184,7 @@ export default function App() {
           />
         </label>
         <div className="home-actions">
-          <button className="primary" type="button" onClick={createRoom}>
+          <button className="primary" type="button" onClick={createRoom} disabled={!serverConfigured}>
             Criar sala
           </button>
           <div className="join-row">
@@ -191,7 +201,7 @@ export default function App() {
               }}
               placeholder="Código"
             />
-            <button type="button" onClick={joinRoom}>
+            <button type="button" onClick={joinRoom} disabled={!serverConfigured}>
               Entrar
             </button>
           </div>

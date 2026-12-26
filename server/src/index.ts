@@ -23,15 +23,37 @@ import {
   updateAnswer,
 } from './rooms.ts'
 
+const allowedOrigins = (process.env.CLIENT_ORIGIN ?? '')
+  .split(',')
+  .map((origin) => origin.trim().replace(/\/$/, ''))
+  .filter(Boolean)
+
+function isAllowedOrigin(origin: string | undefined) {
+  if (!origin) return true
+  if (allowedOrigins.length === 0) return true
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return true
+  return allowedOrigins.includes(origin)
+}
+
 const app = express()
-app.use(cors())
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      callback(null, isAllowedOrigin(origin))
+    },
+  }),
+)
 app.get('/health', (_req, res) => {
   res.json({ ok: true })
 })
 
 const httpServer = createServer(app)
 const io = new Server(httpServer, {
-  cors: { origin: true },
+  cors: {
+    origin: (origin, callback) => {
+      callback(null, isAllowedOrigin(origin))
+    },
+  },
 })
 
 function emitRoom(code: string) {
@@ -218,6 +240,6 @@ io.on('connection', (socket) => {
 })
 
 const port = Number(process.env.PORT) || 3001
-httpServer.listen(port, () => {
+httpServer.listen(port, '0.0.0.0', () => {
   console.log(`Adedanha em http://localhost:${port}`)
 })
