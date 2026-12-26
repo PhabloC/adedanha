@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import PlayAnswers from './PlayAnswers'
 import { startsWithRoundLetter } from '@shared/letter'
 import { SUGGESTED_COLUMNS, type PublicRoom, type ScoreValue } from '@shared/types'
 import { SESSION_KEY, serverConfigured, socket, type Session } from './socket'
@@ -31,6 +32,8 @@ export default function App() {
   const [rounds, setRounds] = useState(5)
   const [reelLetter, setReelLetter] = useState('')
   const [revealCount, setRevealCount] = useState(0)
+  const flushAnswers = useRef<(() => void) | null>(null)
+  const nameInput = useRef<HTMLInputElement>(null)
 
   const you = room?.players.find((player) => player.id === room.you)
   const isHost = Boolean(you?.isHost)
@@ -148,12 +151,24 @@ export default function App() {
     return () => window.clearInterval(timer)
   }, [room?.phase, room?.code])
 
+  function requireName() {
+    if (name.trim()) {
+      if (error === 'Digite seu nome para continuar.') setError('')
+      return true
+    }
+    setError('Digite seu nome para continuar.')
+    nameInput.current?.focus()
+    return false
+  }
+
   function createRoom() {
-    socket.emit('room:create', { name })
+    if (!requireName()) return
+    socket.emit('room:create', { name: name.trim() })
   }
 
   function joinRoom() {
-    socket.emit('room:join', { name, code })
+    if (!requireName()) return
+    socket.emit('room:join', { name: name.trim(), code })
   }
 
   function leaveRoom() {
@@ -180,14 +195,23 @@ export default function App() {
         <h1>Adedanha</h1>
         <p className="lead">Crie uma sala, chame a turma e escrevam antes do STOP.</p>
         <label>
-          Seu nome
+          Seu nome (obrigatório)
           <input
+            ref={nameInput}
             value={name}
+            required
+            aria-required="true"
             maxLength={18}
             autoComplete="nickname"
             autoCapitalize="words"
             enterKeyHint="done"
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => {
+              const value = event.target.value
+              setName(value)
+              if (value.trim()) {
+                setError((current) => (current === 'Digite seu nome para continuar.' ? '' : current))
+              }
+            }}
             onKeyDown={(event) => {
               if (event.key === 'Enter') createRoom()
             }}
@@ -240,7 +264,10 @@ export default function App() {
           </div>
           <div className="top-actions">
             {canFinish && (
-              <button className="finish" type="button" onClick={() => socket.emit('game:finish')}>
+              <button className="finish" type="button" onClick={() => {
+                flushAnswers.current?.()
+                socket.emit('game:finish')
+              }}>
                 Finalizar partida
               </button>
             )}
@@ -363,43 +390,7 @@ export default function App() {
       )}
 
       {room.phase === 'playing' && (
-        <section className="panel play">
-          <div className="letter-banner">
-            <span>Letra</span>
-            <strong>{room.letter}</strong>
-            <em>
-              Rodada {room.currentRound}/{room.totalRounds}
-            </em>
-          </div>
-          <p className="hint">Escreva em qualquer coluna, na ordem que quiser.</p>
-          <div className="columns">
-            {room.columns.map((column) => {
-              const value = room.answers[room.you]?.[column.id] ?? ''
-              const wrongLetter = !startsWithRoundLetter(value, room.letter)
-              return (
-                <label key={column.id} className={`column-card ${wrongLetter ? 'warn' : ''}`}>
-                  {column.label}
-                  <input
-                    value={value}
-                    maxLength={40}
-                    autoCapitalize="words"
-                    autoCorrect="off"
-                    enterKeyHint="next"
-                    onChange={(event) =>
-                      socket.emit('game:answer', { columnId: column.id, value: event.target.value })
-                    }
-                  />
-                  {wrongLetter && <small>Essa palavra não começa com {room.letter}.</small>}
-                </label>
-              )
-            })}
-          </div>
-          <div className="dock">
-            <button className="stop" type="button" onClick={() => socket.emit('game:stop')}>
-              STOP
-            </button>
-          </div>
-        </section>
+        <PlayAnswers key={`${room.code}:${room.currentRound}:${room.you}`} room={room} flushRef={flushAnswers} />
       )}
 
       {room.phase === 'stopped' && (

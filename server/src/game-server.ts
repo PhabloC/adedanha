@@ -278,8 +278,48 @@ export async function createGameServer(options: GameServerOptions = {}) {
       }
     })
 
-    socket.on('game:answer', async ({ columnId, value }: { columnId: string; value: string }) => {
-      try {
+    let answerQueue: Promise<void> = Promise.resolve()
+    function queueAnswers(run: () => Promise<void>) {
+      answerQueue = answerQueue.then(run).catch((error) => {
+        fail(socket, error)
+      })
+    }
+
+    function applyAnswers(room: Room, playerId: string, answers: Record<string, string> | undefined) {
+      if (!answers || typeof answers !== 'object') return
+      for (const [columnId, value] of Object.entries(answers)) {
+        if (typeof value !== 'string') continue
+        if (!room.columns.some((column) => column.id === columnId)) continue
+        updateAnswer(room, playerId, columnId, value)
+      }
+    }
+
+    socket.on('game:answers', (data: { round: number; answers: Record<string, string> }) => {
+      queueAnswers(async () => {
+        const code = await roomCodeForSocket(socket.id)
+        if (!code) return
+        await withRoomLock(code, async () => {
+          const room = await getRoom(code)
+          if (!room) return
+          const advanced = advanceRoom(room, Date.now(), () => {})
+          if (advanced === 'delete') {
+            await deleteRoom(code)
+            return
+          }
+          const player = findPlayerBySocket(room, socket.id)
+          if (!player) return
+          if (room.phase === 'playing' && room.currentRound === data?.round) {
+            applyAnswers(room, player.id, data.answers)
+            await saveRoom(room)
+          } else if (advanced === 'changed') {
+            await saveRoom(room)
+          }
+        })
+      })
+    })
+
+    socket.on('game:answer', ({ columnId, value }: { columnId: string; value: string }) => {
+      queueAnswers(async () => {
         const code = await roomCodeForSocket(socket.id)
         if (!code) return
         let payload: ReturnType<typeof toPublic> | null = null
@@ -294,21 +334,19 @@ export async function createGameServer(options: GameServerOptions = {}) {
           payload = toPublic(room, player.id)
         })
         if (payload) socket.emit('room:state', payload)
-      } catch (error) {
-        fail(socket, error)
-      }
+      })
     })
 
-    socket.on('game:stop', async () => {
-      try {
+    socket.on('game:stop', (data?: { round: number; answers: Record<string, string> }) => {
+      queueAnswers(async () => {
         await withPlayer(socket, (room) => {
           const player = findPlayerBySocket(room, socket.id)
           if (!player) throw new Error('Você não está em uma sala.')
+          if (data && data.round !== room.currentRound) throw new Error('A rodada já parou.')
+          if (room.phase === 'playing' && data) applyAnswers(room, player.id, data.answers)
           stopGame(room, player.id, () => {})
         })
-      } catch (error) {
-        fail(socket, error)
-      }
+      })
     })
 
     socket.on('game:score', async ({ columnId, points }: { columnId: string; points: ScoreValue }) => {
@@ -335,16 +373,14 @@ export async function createGameServer(options: GameServerOptions = {}) {
       }
     })
 
-    socket.on('game:finish', async () => {
-      try {
+    socket.on('game:finish', () => {
+      queueAnswers(async () => {
         await withPlayer(socket, (room) => {
           const player = findPlayerBySocket(room, socket.id)
           if (!player) throw new Error('Você não está em uma sala.')
           finishMatch(room, player.id)
         })
-      } catch (error) {
-        fail(socket, error)
-      }
+      })
     })
 
     socket.on('game:rematch', async () => {
