@@ -72,11 +72,9 @@ export async function createGameServer(options: GameServerOptions = {}) {
   async function emitRoom(code: string) {
     const room = await getRoom(code)
     if (!room) return
-    const sockets = await io.in(code).fetchSockets()
-    for (const socket of sockets) {
-      const player = findPlayerBySocket(room, socket.id)
-      if (!player) continue
-      socket.emit('room:state', toPublic(room, player.id))
+    for (const player of room.players) {
+      if (!player.socketId) continue
+      io.to(player.socketId).emit('room:state', toPublic(room, player.id))
     }
   }
 
