@@ -9,15 +9,16 @@ import {
   type ScoreValue,
 } from '../../shared/types.ts'
 
-type Player = {
+export type Player = {
   id: string
   name: string
   socketId: string | null
   isHost: boolean
   connected: boolean
+  graceUntil: number | null
 }
 
-type Room = {
+export type Room = {
   code: string
   phase: Phase
   players: Player[]
@@ -34,19 +35,17 @@ type Room = {
   totals: Record<string, number>
   roundPoints: Record<string, number>
   stoppedBy: string | null
-  timers: ReturnType<typeof setTimeout>[]
+  phaseEndsAt: number | null
+  emptySince: number | null
 }
 
-const rooms = new Map<string, Room>()
 const LOBBY_PHASES: Phase[] = ['waiting', 'setup', 'ready']
+const GRACE_MS = 10_000
+const EMPTY_MS = 60_000
 
-function makeCode() {
+export function randomCode() {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
-  let code = ''
-  do {
-    code = Array.from({ length: 4 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join('')
-  } while (rooms.has(code))
-  return code
+  return Array.from({ length: 4 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join('')
 }
 
 function emptyAnswers(columns: Column[]) {
@@ -63,16 +62,6 @@ function makeReel(finalLetter: string) {
   const reel = Array.from({ length: 18 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)])
   reel.push(finalLetter)
   return reel
-}
-
-function clearTimers(room: Room) {
-  for (const timer of room.timers) clearTimeout(timer)
-  room.timers = []
-}
-
-function schedule(room: Room, ms: number, fn: () => void) {
-  const timer = setTimeout(fn, ms)
-  room.timers.push(timer)
 }
 
 function hostOf(room: Room) {
@@ -130,16 +119,24 @@ function finishRound(room: Room, onChange: () => void) {
     room.totals[player.id] = (room.totals[player.id] ?? 0) + (room.roundPoints[player.id] ?? 0)
   }
   room.phase = 'roundResult'
+  room.phaseEndsAt = Date.now() + 4500
   onChange()
-  schedule(room, 4500, () => {
-    if (room.phase !== 'roundResult') return
-    if (room.currentRound >= room.totalRounds) {
-      room.phase = 'finished'
-      onChange()
-      return
+}
+
+function enterScoring(room: Room, onChange: () => void) {
+  for (const player of room.players) {
+    const answers = room.answers[player.id] ?? emptyAnswers(room.columns)
+    room.answers[player.id] = answers
+    room.scores[player.id] = {}
+    for (const column of room.columns) {
+      if (!answers[column.id]?.trim()) room.scores[player.id][column.id] = 0
     }
-    beginDraw(room, onChange)
-  })
+    if (!player.connected) autoScorePlayer(room, player.id)
+  }
+  room.phase = 'scoring'
+  room.phaseEndsAt = null
+  onChange()
+  if (connectedPlayersConfirmed(room)) finishRound(room, onChange)
 }
 
 function connectedGuestsAccepted(room: Room) {
@@ -153,31 +150,21 @@ function connectedPlayersConfirmed(room: Room) {
   return online.length > 0 && online.every((player) => room.confirmed[player.id])
 }
 
-export function getRoom(code: string) {
-  return rooms.get(code.toUpperCase())
-}
-
-export function findRoomBySocket(socketId: string) {
-  for (const room of rooms.values()) {
-    if (room.players.some((player) => player.socketId === socketId)) return room
-  }
-  return undefined
-}
-
 export function findPlayerBySocket(room: Room, socketId: string) {
   return room.players.find((player) => player.socketId === socketId)
 }
 
-export function createRoom(name: string, socketId: string) {
+export function createRoom(name: string, socketId: string, code: string) {
   const host: Player = {
     id: randomUUID(),
     name: name.trim().slice(0, 18),
     socketId,
     isHost: true,
     connected: true,
+    graceUntil: null,
   }
   const room: Room = {
-    code: makeCode(),
+    code,
     phase: 'waiting',
     players: [host],
     columns: [],
@@ -193,15 +180,13 @@ export function createRoom(name: string, socketId: string) {
     totals: { [host.id]: 0 },
     roundPoints: {},
     stoppedBy: null,
-    timers: [],
+    phaseEndsAt: null,
+    emptySince: null,
   }
-  rooms.set(room.code, room)
   return { room, player: host }
 }
 
-export function joinRoom(code: string, name: string, socketId: string) {
-  const room = getRoom(code)
-  if (!room) throw new Error('Sala não encontrada.')
+export function joinRoom(room: Room, name: string, socketId: string) {
   if (room.players.length >= MAX_PLAYERS) throw new Error(`Essa sala já está com ${MAX_PLAYERS} jogadores.`)
   if (!LOBBY_PHASES.includes(room.phase)) throw new Error('Essa partida já começou.')
 
@@ -211,20 +196,22 @@ export function joinRoom(code: string, name: string, socketId: string) {
     socketId,
     isHost: false,
     connected: true,
+    graceUntil: null,
   }
   room.players.push(player)
   room.totals[player.id] = 0
   room.phase = lobbyPhase(room)
+  room.emptySince = null
   return { room, player }
 }
 
-export function rejoinRoom(code: string, playerId: string, socketId: string) {
-  const room = getRoom(code)
-  if (!room) throw new Error('Sala não encontrada.')
+export function rejoinRoom(room: Room, playerId: string, socketId: string) {
   const player = room.players.find((item) => item.id === playerId)
   if (!player) throw new Error('Jogador não encontrado nessa sala.')
   player.socketId = socketId
   player.connected = true
+  player.graceUntil = null
+  room.emptySince = null
   if (!room.players.some((item) => item.isHost && item.connected)) transferHost(room)
   return { room, player }
 }
@@ -239,16 +226,9 @@ function removePlayer(room: Room, playerId: string) {
   delete room.roundPoints[playerId]
 }
 
-function scheduleCleanup(room: Room) {
-  const anyoneOnline = room.players.some((item) => item.connected)
-  if (anyoneOnline) return
-  schedule(room, 60_000, () => {
-    const current = rooms.get(room.code)
-    if (current && current.players.every((item) => !item.connected)) {
-      clearTimers(current)
-      rooms.delete(current.code)
-    }
-  })
+function markEmpty(room: Room) {
+  const anyonePresent = room.players.some((player) => player.connected || player.graceUntil)
+  room.emptySince = anyonePresent ? null : Date.now()
 }
 
 export function settleRoom(room: Room, onChange: () => void) {
@@ -266,31 +246,21 @@ export function settleRoom(room: Room, onChange: () => void) {
   }
 }
 
-export function disconnectSocket(socketId: string, onChange: () => void) {
-  const room = findRoomBySocket(socketId)
-  if (!room) return null
+export function disconnectSocket(room: Room, socketId: string) {
   const player = findPlayerBySocket(room, socketId)
   if (!player) return room
-  player.connected = false
   player.socketId = null
-  settleRoom(room, onChange)
-  scheduleCleanup(room)
+  player.graceUntil = Date.now() + GRACE_MS
   return room
 }
 
-export function leaveRoom(socketId: string, onChange: () => void) {
-  const room = findRoomBySocket(socketId)
-  if (!room) return null
+export function leaveRoom(room: Room, socketId: string, onChange: () => void) {
   const player = findPlayerBySocket(room, socketId)
   if (!player) return { room, code: room.code }
   removePlayer(room, player.id)
-  if (room.players.length === 0) {
-    clearTimers(room)
-    rooms.delete(room.code)
-    return { room: null, code: room.code }
-  }
+  if (room.players.length === 0) return { room: null, code: room.code }
   settleRoom(room, onChange)
-  scheduleCleanup(room)
+  markEmpty(room)
   return { room, code: room.code }
 }
 
@@ -344,19 +314,14 @@ export function acceptGame(room: Room, playerId: string, onChange: () => void) {
 }
 
 function beginDraw(room: Room, onChange: () => void) {
-  clearTimers(room)
   resetRoundFields(room)
   room.currentRound += 1
   room.letter = pickLetter(room.usedLetters)
   room.usedLetters.push(room.letter)
   room.drawReel = makeReel(room.letter)
   room.phase = 'drawing'
+  room.phaseEndsAt = Date.now() + 2800
   onChange()
-  schedule(room, 2800, () => {
-    if (room.phase !== 'drawing') return
-    room.phase = 'playing'
-    onChange()
-  })
 }
 
 export function updateAnswer(room: Room, playerId: string, columnId: string, value: string) {
@@ -370,22 +335,8 @@ export function stopGame(room: Room, playerId: string, onChange: () => void) {
   if (room.phase !== 'playing') throw new Error('A rodada já parou.')
   room.phase = 'stopped'
   room.stoppedBy = playerId
+  room.phaseEndsAt = Date.now() + 1800
   onChange()
-  schedule(room, 1800, () => {
-    if (room.phase !== 'stopped') return
-    for (const player of room.players) {
-      const answers = room.answers[player.id] ?? emptyAnswers(room.columns)
-      room.answers[player.id] = answers
-      room.scores[player.id] = {}
-      for (const column of room.columns) {
-        if (!answers[column.id]?.trim()) room.scores[player.id][column.id] = 0
-      }
-      if (!player.connected) autoScorePlayer(room, player.id)
-    }
-    room.phase = 'scoring'
-    onChange()
-    if (connectedPlayersConfirmed(room)) finishRound(room, onChange)
-  })
 }
 
 export function setScore(room: Room, playerId: string, columnId: string, points: ScoreValue) {
@@ -432,7 +383,7 @@ export function finishMatch(room: Room, playerId: string) {
     }
   }
 
-  clearTimers(room)
+  room.phaseEndsAt = null
   room.phase = 'finished'
 }
 
@@ -455,7 +406,70 @@ export function rematch(room: Room, playerId: string) {
   room.accepted = {}
   room.roundPoints = {}
   room.totals = Object.fromEntries(room.players.map((item) => [item.id, 0]))
+  room.phaseEndsAt = null
   room.phase = lobbyPhase(room)
+}
+
+export function nextDueAt(room: Room) {
+  const times = room.players.flatMap((player) => (player.graceUntil ? [player.graceUntil] : []))
+  if (room.phaseEndsAt) times.push(room.phaseEndsAt)
+  if (room.emptySince) times.push(room.emptySince + EMPTY_MS)
+  if (times.length === 0) return null
+  return Math.min(...times)
+}
+
+export function advanceRoom(room: Room, now: number, onChange: () => void) {
+  let changed = false
+  const notify = () => {
+    changed = true
+    onChange()
+  }
+
+  let expiredGrace = false
+  for (const player of room.players) {
+    if (!player.graceUntil || now < player.graceUntil || player.socketId) continue
+    player.connected = false
+    player.graceUntil = null
+    expiredGrace = true
+  }
+  if (expiredGrace) {
+    settleRoom(room, notify)
+    markEmpty(room)
+    changed = true
+  }
+
+  if (room.phaseEndsAt && now >= room.phaseEndsAt) {
+    if (room.phase === 'drawing') {
+      room.phase = 'playing'
+      room.phaseEndsAt = null
+      notify()
+    } else if (room.phase === 'stopped') {
+      enterScoring(room, notify)
+    } else if (room.phase === 'roundResult') {
+      room.phaseEndsAt = null
+      if (room.currentRound >= room.totalRounds) {
+        room.phase = 'finished'
+        notify()
+      } else {
+        beginDraw(room, notify)
+      }
+    }
+  }
+
+  const anyonePresent = room.players.some((player) => player.connected || player.graceUntil)
+  if (!anyonePresent) {
+    if (!room.emptySince) {
+      room.emptySince = now
+      changed = true
+    } else if (now - room.emptySince >= EMPTY_MS) {
+      return 'delete' as const
+    }
+  } else if (room.emptySince) {
+    room.emptySince = null
+    changed = true
+  }
+
+  return changed ? ('changed' as const) : ('idle' as const)
 }
 
 export function toPublic(room: Room, playerId: string): PublicRoom {

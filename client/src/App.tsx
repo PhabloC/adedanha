@@ -25,9 +25,7 @@ export default function App() {
   const [name, setName] = useState('')
   const [code, setCode] = useState('')
   const [room, setRoom] = useState<PublicRoom | null>(null)
-  const [error, setError] = useState(
-    serverConfigured ? '' : 'O servidor do jogo ainda não foi configurado.',
-  )
+  const [error, setError] = useState('')
   const [draftColumns, setDraftColumns] = useState<string[]>(['Nome', 'Cidade', 'Animal', 'Objeto'])
   const [customColumn, setCustomColumn] = useState('')
   const [rounds, setRounds] = useState(5)
@@ -89,6 +87,14 @@ export default function App() {
       socket.off('connect_error', onConnectError)
     }
   }, [])
+
+  useEffect(() => {
+    if (!room) return
+    const timer = window.setInterval(() => {
+      socket.emit('room:sync')
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [room?.code])
 
   useEffect(() => {
     if (room?.phase !== 'drawing' || room.drawReel.length === 0) return

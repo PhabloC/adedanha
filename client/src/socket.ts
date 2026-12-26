@@ -1,12 +1,14 @@
 import { io } from 'socket.io-client'
 
-const configuredUrl = import.meta.env.VITE_SERVER_URL?.trim().replace(/\/$/, '') ?? ''
+const onVercel = import.meta.env.PROD
 
-export const serverConfigured = configuredUrl.length > 0 || !import.meta.env.PROD
+export const serverConfigured = true
 
-export const socket = configuredUrl
-  ? io(configuredUrl, { autoConnect: serverConfigured })
-  : io({ autoConnect: serverConfigured })
+export const socket = io({
+  autoConnect: true,
+  path: onVercel ? '/api/socket-io/socket.io' : '/socket.io',
+  transports: onVercel ? ['websocket'] : ['polling', 'websocket'],
+})
 
 export const SESSION_KEY = 'adedanha-session'
 
