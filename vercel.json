@@ -6,11 +6,13 @@
   "outputDirectory": "client/dist",
   "functions": {
     "api/socket-io.ts": {
-      "maxDuration": 300
+      "maxDuration": 300,
+      "includeFiles": "{server/src/**,shared/**}"
     }
   },
   "rewrites": [
     { "source": "/api/socket-io/:path*", "destination": "/api/socket-io" },
+    { "source": "/api/socket-io/:path*/", "destination": "/api/socket-io" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]
 }

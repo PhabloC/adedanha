@@ -7,7 +7,7 @@ import {
   type Phase,
   type PublicRoom,
   type ScoreValue,
-} from '../../shared/types.ts'
+} from '../../shared/types.js'
 
 export type Player = {
   id: string

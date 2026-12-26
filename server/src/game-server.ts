@@ -1,7 +1,7 @@
 import { createServer } from 'node:http'
 import { createAdapter } from '@socket.io/redis-adapter'
 import { Server, type Socket } from 'socket.io'
-import type { ScoreValue } from '../../shared/types.ts'
+import type { ScoreValue } from '../../shared/types.js'
 import {
   acceptGame,
   advanceRoom,
@@ -23,7 +23,7 @@ import {
   toPublic,
   updateAnswer,
   type Room,
-} from './rooms.ts'
+} from './rooms.js'
 import {
   bindSocket,
   deleteRoom,
@@ -34,7 +34,7 @@ import {
   unbindSocket,
   usesRedis,
   withRoomLock,
-} from './store.ts'
+} from './store.js'
 
 type GameServerOptions = {
   path?: string

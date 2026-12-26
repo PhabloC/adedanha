@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { createClient, type RedisClientType } from 'redis'
-import type { Room } from './rooms.ts'
+import type { Room } from './rooms.js'
 
 const ROOM_PREFIX = 'adedanha:room:'
 const SOCKET_PREFIX = 'adedanha:socket:'

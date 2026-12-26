@@ -1,4 +1,4 @@
-import { createGameServer } from './game-server.ts'
+import { createGameServer } from './game-server.js'
 
 const port = Number(process.env.PORT) || 3001
 const { httpServer } = await createGameServer()

@@ -1,5 +1,5 @@
-import { createGameServer } from '../server/src/game-server.ts'
-import { normalizeSocketRequest } from '../server/src/socket-path.ts'
+import { createGameServer } from '../server/src/game-server.js'
+import { normalizeSocketRequest } from '../server/src/socket-path.js'
 
 const { httpServer } = await createGameServer({
   requireRedis: true,
