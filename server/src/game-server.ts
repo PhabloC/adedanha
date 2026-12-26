@@ -54,7 +54,7 @@ export async function createGameServer(options: GameServerOptions = {}) {
     path: options.path ?? '/socket.io',
     addTrailingSlash: false,
     cors: { origin: true },
-    transports: options.requireRedis ? ['websocket'] : ['polling', 'websocket'],
+    transports: ['polling', 'websocket'],
   })
 
   try {
