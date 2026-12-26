@@ -17,7 +17,7 @@ O site e o servidor do jogo ficam no mesmo projeto da Vercel.
 
 1. No painel da Vercel, abra o projeto e crie um banco Redis, por exemplo pelo Upstash. Conecte esse banco ao projeto. A variável precisa ser a URL do Redis, como `REDIS_URL` ou `KV_URL`.
 2. Importe `PhabloC/adedanha`.
-3. Deixe **Root Directory** em `./` e o preset **Vite**.
+3. Deixe o preset **Vite**. O **Root Directory** pode ficar em `./` ou em `client`.
 4. Não preencha `VITE_SERVER_URL`. O site fala com o jogo no mesmo endereço.
 5. Faça o deploy.
 

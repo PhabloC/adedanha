@@ -1,5 +1,13 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+  "functions": {
+    "api/socket-io.ts": {
+      "maxDuration": 300
+    }
+  },
+  "rewrites": [
+    { "source": "/api/socket-io/:path*", "destination": "/api/socket-io" },
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
+  ]
 }

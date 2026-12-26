@@ -9,5 +9,8 @@
       "maxDuration": 300
     }
   },
-  "rewrites": [{ "source": "/((?!api/).*)", "destination": "/index.html" }]
+  "rewrites": [
+    { "source": "/api/socket-io/:path*", "destination": "/api/socket-io" },
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
+  ]
 }
