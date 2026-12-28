@@ -405,7 +405,7 @@ export default function App() {
           <h2>
             Conferência · letra {room.letter}
           </h2>
-          <p className="hint">Olhe as respostas. Marque 10 se só você escreveu aquela palavra, ou 5 se repetiu. Coluna vazia já vale 0.</p>
+          <p className="hint">Olhe as respostas. Marque 10 se só você escreveu aquela palavra, 5 se repetiu, ou 0 se estiver errada. Coluna vazia já vale 0.</p>
           {room.columns.map((column) => (
             <article key={column.id} className="review">
               <h3>{column.label}</h3>
@@ -432,7 +432,7 @@ export default function App() {
                 <p className="zero">Sua coluna vazia: 0</p>
               ) : (
                 <div className="score-pick">
-                  {([10, 5] as ScoreValue[]).map((points) => (
+                  {([10, 5, 0] as ScoreValue[]).map((points) => (
                     <button
                       key={points}
                       type="button"

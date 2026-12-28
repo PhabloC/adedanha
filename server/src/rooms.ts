@@ -348,7 +348,7 @@ export function setScore(room: Room, playerId: string, columnId: string, points:
     room.scores[playerId][columnId] = 0
     return
   }
-  if (points !== 5 && points !== 10) throw new Error('A pontuação precisa ser 5 ou 10.')
+  if (points !== 0 && points !== 5 && points !== 10) throw new Error('A pontuação precisa ser 0, 5 ou 10.')
   room.scores[playerId][columnId] = points
 }
 
@@ -356,7 +356,7 @@ export function confirmScores(room: Room, playerId: string, onChange: () => void
   if (room.phase !== 'scoring') throw new Error('Agora não é hora de confirmar.')
   const scores = room.scores[playerId] ?? {}
   const missing = room.columns.some((column) => scores[column.id] === undefined)
-  if (missing) throw new Error('Marque 10 ou 5 em todas as colunas preenchidas.')
+  if (missing) throw new Error('Marque 10, 5 ou 0 em todas as colunas preenchidas.')
   room.confirmed[playerId] = true
   room.roundPoints[playerId] = room.columns.reduce((sum, column) => sum + (scores[column.id] ?? 0), 0)
 
